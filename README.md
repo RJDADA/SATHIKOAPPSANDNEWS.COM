@@ -1,2 +1,10 @@
-#teamnepestro.COM
-हाम्रो वेवसाइट मार्फत अाफ्नो व्यापार तथा व्यावसायको विज्ञापन गराई थप अघि बढ्न चहानुहुन्छ भने सम्पर्क गर्नुहोला ।
+# Team Nepestro Admin Console
+
+A responsive React admin dashboard for the Team Nepestro operations team.
+
+## Run locally
+
+```bash
+npm install
+npm run dev
+```
