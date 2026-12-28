@@ -107,9 +107,18 @@ function App() {
   const [noticeOpen, setNoticeOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [selectedOrder, setSelectedOrder] = useState(null)
+  const [googleUser, setGoogleUser] = useState(() => {
+    try {
+      const saved = window.localStorage.getItem('team-nepestro-google-user')
+      return saved ? JSON.parse(saved) : null
+    } catch {
+      return null
+    }
+  })
   const searchInput = useRef(null)
   const orderCloseButton = useRef(null)
   const orderTrigger = useRef(null)
+  const googleButtonRef = useRef(null)
   const data = periods[period]
   const visibleOrders = orders.filter((order) =>
     [order.id, order.customer, order.product, order.status]
@@ -136,6 +145,82 @@ function App() {
     window.addEventListener('keydown', handleShortcut)
     return () => window.removeEventListener('keydown', handleShortcut)
   }, [])
+
+  useEffect(() => {
+    if (googleUser || !googleButtonRef.current) return
+
+    const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID
+    if (!clientId) return
+
+    if (!document.querySelector('#google-identity-script')) {
+      const script = document.createElement('script')
+      script.id = 'google-identity-script'
+      script.src = 'https://accounts.google.com/gsi/client'
+      script.async = true
+      script.defer = true
+      document.head.append(script)
+    }
+
+    const initializeGoogle = () => {
+      if (!window.google?.accounts?.id) return
+
+      window.google.accounts.id.initialize({
+        client_id: clientId,
+        callback: ({ credential }) => {
+          try {
+            const payload = JSON.parse(
+              decodeURIComponent(
+                atob(credential.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))
+                  .split('')
+                  .map((character) => `%${character.charCodeAt(0).toString(16).padStart(2, '0')}`)
+                  .join(''),
+              ),
+            )
+            const user = {
+              name: payload.name,
+              email: payload.email,
+              picture: payload.picture,
+            }
+            window.localStorage.setItem('team-nepestro-google-user', JSON.stringify(user))
+            setGoogleUser(user)
+          } catch {
+            window.localStorage.removeItem('team-nepestro-google-user')
+            setGoogleUser(null)
+          }
+        },
+      })
+
+      googleButtonRef.current.replaceChildren()
+      window.google.accounts.id.renderButton(googleButtonRef.current, {
+        type: 'standard',
+        theme: 'outline',
+        size: 'large',
+        shape: 'pill',
+        text: 'signin_with',
+        width: 200,
+      })
+    }
+
+    if (window.google?.accounts?.id) {
+      initializeGoogle()
+      return
+    }
+
+    const timer = window.setInterval(() => {
+      if (window.google?.accounts?.id) {
+        window.clearInterval(timer)
+        initializeGoogle()
+      }
+    }, 100)
+
+    return () => window.clearInterval(timer)
+  }, [googleUser])
+
+  const signOutGoogle = () => {
+    window.google?.accounts?.id?.disableAutoSelect()
+    window.localStorage.removeItem('team-nepestro-google-user')
+    setGoogleUser(null)
+  }
 
   useEffect(() => {
     if (selectedOrder) orderCloseButton.current?.focus()
@@ -191,13 +276,27 @@ function App() {
 
         <div className="sidebar-footer">
           <button type="button" className={`nav-item ${activeNav === 'Settings' ? 'active' : ''}`} aria-current={activeNav === 'Settings' ? 'page' : undefined} onClick={() => setActiveNav('Settings')}><Icon name="settings" /><span>Settings</span></button>
-          <div className="team-card">
-            <div className="avatar admin-avatar">RK</div>
-            <div className="team-copy">
-              <strong>Rohan K.</strong>
-              <span>Administrator</span>
+          {googleUser ? (
+            <div className="team-card">
+              {googleUser.picture ? (
+                <img className="avatar admin-avatar" src={googleUser.picture} alt="" />
+              ) : (
+                <div className="avatar admin-avatar">{googleUser.name?.slice(0, 2).toUpperCase() || 'TN'}</div>
+              )}
+              <div className="team-copy">
+                <strong>{googleUser.name || 'Google account'}</strong>
+                <span>{googleUser.email || 'Signed in'}</span>
+              </div>
+              <button type="button" className="google-signout" onClick={signOutGoogle} aria-label="Sign out">Log out</button>
             </div>
-          </div>
+          ) : (
+            <div className="google-login">
+              <div ref={googleButtonRef} className="google-button" aria-label="Sign in with Google" />
+              {!import.meta.env.VITE_GOOGLE_CLIENT_ID && (
+                <span className="google-config-note">Google login needs VITE_GOOGLE_CLIENT_ID</span>
+              )}
+            </div>
+          )}
         </div>
       </aside>
 
